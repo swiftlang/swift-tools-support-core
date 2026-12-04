@@ -142,6 +142,20 @@ class PathTests: XCTestCase {
 #endif
     }
 
+#if os(Windows)
+    func testDirectoryNameExtractionWithUnicode() {
+        // Regression test for the fixture name in
+        // swiftlang/swift-package-manager#10686. `dirname` used to pass a
+        // grapheme count to `PathCchRemoveFileSpec`, which expects a UTF-16
+        // buffer length, so the call failed and returned the path unchanged.
+        let directory = "πשּׁµ𝄞🇺🇳🇮🇱x̱̱̱̱̱̄̄̄̄̄"
+        let file = "πשּׁµ𝄞🇺🇳x̱̱̱̱̱̄̄̄̄̄.swift"
+        let path = AbsolutePath("C:\\tmp\\\(directory)\\\(file)")
+        XCTAssertEqual(path.dirname, "C:\\tmp\\\(directory)")
+        XCTAssertEqual(path.parentDirectory, AbsolutePath("C:\\tmp\\\(directory)"))
+    }
+#endif
+
     func testBaseNameExtraction() {
         XCTAssertEqual(AbsolutePath("/").basename, "/")
         XCTAssertEqual(AbsolutePath("/a").basename, "a")

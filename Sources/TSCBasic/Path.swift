@@ -478,7 +478,9 @@ private struct WindowsPath: Path, Sendable {
 
         return path.withCString(encodedAs: UTF16.self) {
             let data = UnsafeMutablePointer(mutating: $0)
-            PathCchRemoveFileSpec(data, path.count)
+            // `PathCchRemoveFileSpec` expects the buffer size in UTF-16 code
+            // units, not the number of grapheme clusters in the path.
+            PathCchRemoveFileSpec(data, path.utf16.count + 1)
             return String(decodingCString: data, as: UTF16.self)
         }
     }
