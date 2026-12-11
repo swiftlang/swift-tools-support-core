@@ -15,6 +15,13 @@ class StringConversionTests: XCTestCase {
 
     func testShellEscaped() {
 
+        // An empty argument must be quoted so it survives shell parsing.
+        #if os(Windows)
+        XCTAssertEqual("\"\"", "".spm_shellEscaped())
+        #else
+        XCTAssertEqual("''", "".spm_shellEscaped())
+        #endif
+
         var str = "hello-_123"
         XCTAssertEqual("hello-_123", str.spm_shellEscaped())
 
