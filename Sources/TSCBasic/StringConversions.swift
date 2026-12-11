@@ -50,7 +50,8 @@ extension String {
     public func spm_shellEscaped() -> String {
 
         // If all the characters in the string are in the allow list then no need to escape.
-        guard utf8.contains(where: { !inShellAllowlist($0) }) else {
+        // An empty string still needs quoting so the argument is not dropped.
+        guard isEmpty || utf8.contains(where: { !inShellAllowlist($0) }) else {
             return self
         }
 
