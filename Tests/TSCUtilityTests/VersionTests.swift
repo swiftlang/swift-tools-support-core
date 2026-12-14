@@ -1140,6 +1140,35 @@ class VersionTests: XCTestCase {
 
     }
 
+    func testLargeNumericPrereleaseIdentifiers() {
+        let versions: [Version] = [
+            "1.0.0-9223372036854775807",
+            "1.0.0-9223372036854775808",
+            "1.0.0-9223372036854775809",
+            "1.0.0-100000000000000000000",
+            "1.0.0--1",
+            "1.0.0-0alpha",
+        ]
+        for (index, lower) in versions.enumerated() {
+            for higher in versions.dropFirst(index + 1) {
+                XCTAssertLessThan(lower, higher)
+                XCTAssertFalse(higher < lower)
+            }
+        }
+    }
+
+    func testZeroPaddedPrereleaseOrdering() {
+        func version(_ identifier: String) -> Version {
+            Version(1, 0, 0, prereleaseIdentifiers: [identifier])
+        }
+
+        XCTAssertLessThan(version("1"), version("01"))
+        XCTAssertLessThan(version("01"), version("2"))
+        XCTAssertLessThan(version("2"), version("09"))
+        XCTAssertLessThan(version("000"), version("1"))
+        XCTAssertLessThan(version("0009223372036854775808"), version("9223372036854775809"))
+    }
+
     func testAdditionalVersionComparison() {
         do {
             let v1 = Version(1,2,3)
