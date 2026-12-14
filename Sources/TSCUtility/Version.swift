@@ -186,23 +186,39 @@ extension Version: Comparable, Hashable {
             return true // Prerelease lhs < non-prerelease rhs
         }
 
+        // A numeric prerelease identifier can have more digits than fit in an Int.
+        func numericLength(_ identifier: String) -> Int? {
+            var identifier = identifier
+            return identifier.withUTF8 { bytes in
+                let digits = UInt8(ascii: "0")...UInt8(ascii: "9")
+                guard !bytes.isEmpty, bytes.allSatisfy({ digits.contains($0) }) else { return nil }
+                return bytes.count
+            }
+        }
+
         for (lhsPrereleaseIdentifier, rhsPrereleaseIdentifier) in zip(lhs.prereleaseIdentifiers, rhs.prereleaseIdentifiers) {
             if lhsPrereleaseIdentifier == rhsPrereleaseIdentifier {
                 continue
             }
-            
-            // Check if either of the 2 pre-release identifiers is numeric.
-            let lhsNumericPrereleaseIdentifier = Int(lhsPrereleaseIdentifier)
-            let rhsNumericPrereleaseIdentifier = Int(rhsPrereleaseIdentifier)
-            
-            if let lhsNumericPrereleaseIdentifier = lhsNumericPrereleaseIdentifier,
-               let rhsNumericPrereleaseIdentifier = rhsNumericPrereleaseIdentifier {
-                return lhsNumericPrereleaseIdentifier < rhsNumericPrereleaseIdentifier
-            } else if lhsNumericPrereleaseIdentifier != nil {
-                return true // numeric pre-release < non-numeric pre-release
-            } else if rhsNumericPrereleaseIdentifier != nil {
-                return false // non-numeric pre-release > numeric pre-release
-            } else {
+
+            switch (numericLength(lhsPrereleaseIdentifier), numericLength(rhsPrereleaseIdentifier)) {
+            case let (lhs?, rhs?) where lhs != rhs:
+                // The parser also accepts zero-padded identifiers outside SemVer.
+                // For equal values, sort the shorter spelling first.
+                let longer = lhs > rhs ? lhsPrereleaseIdentifier : rhsPrereleaseIdentifier
+                if longer.utf8.first == UInt8(ascii: "0") {
+                    let left = lhsPrereleaseIdentifier.drop(while: { $0 == "0" })
+                    let right = rhsPrereleaseIdentifier.drop(while: { $0 == "0" })
+                    if left.utf8.count != right.utf8.count { return left.utf8.count < right.utf8.count }
+                    if left != right { return left < right }
+                }
+                return lhs < rhs
+            case (_?, nil):
+                return true
+            case (nil, _?):
+                return false
+            default:
+                // Equal-length decimal numbers and nonnumeric identifiers both sort lexically.
                 return lhsPrereleaseIdentifier < rhsPrereleaseIdentifier
             }
         }
