@@ -9,7 +9,7 @@
  */
 
 import TSCBasic
-import TSCUtility
+@testable import TSCUtility
 import XCTest
 
 final class BitstreamTests: XCTestCase {
@@ -149,5 +149,24 @@ final class BitstreamTests: XCTestCase {
                                      "skipping block: 9",
                                      "skipping block: 9",
                                      "skipping block: 9"])
+    }
+
+    func testReadBitsUnaligned64() {
+        let allOnes = Bits(buffer: ByteString([UInt8](repeating: 0xff, count: 9)))
+        XCTAssertEqual(allOnes.readBits(atOffset: 1, count: 64), 0xffff_ffff_ffff_ffff)
+        XCTAssertEqual(allOnes.readBits(atOffset: 7, count: 64), 0xffff_ffff_ffff_ffff)
+        XCTAssertEqual(allOnes.readBits(atOffset: 0, count: 64), 0xffff_ffff_ffff_ffff)
+
+        // Top partial byte carries the highest bits of an unaligned read.
+        var bytes = [UInt8](repeating: 0, count: 9)
+        bytes[8] = 0x01
+        let topBit = Bits(buffer: ByteString(bytes))
+        XCTAssertEqual(topBit.readBits(atOffset: 1, count: 64), 0x8000_0000_0000_0000)
+
+        // Smaller unaligned reads still mask to the requested width.
+        let small = Bits(buffer: ByteString([0xff, 0xff]))
+        XCTAssertEqual(small.readBits(atOffset: 4, count: 8), 0xff)
+        XCTAssertEqual(small.readBits(atOffset: 1, count: 1), 1)
+        XCTAssertEqual(small.readBits(atOffset: 0, count: 0), 0)
     }
 }

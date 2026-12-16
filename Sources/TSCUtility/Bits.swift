@@ -28,20 +28,28 @@ struct Bits: RandomAccessCollection {
     precondition(offset &+ count >= offset)
     precondition(offset &+ count <= self.endIndex)
 
+    if count == 0 { return 0 }
     return buffer.contents.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
-      let upperBound = offset &+ count
-      let topByteIndex = upperBound >> 3
+      let startByte = offset >> 3
+      let shift = offset & 7
+      // Assemble at most eight bytes, then shift away the initial offset.
+      // An unaligned 64-bit read spans a ninth byte; its low bits are the
+      // result's highest bits and are merged in afterwards so they are
+      // not shifted out of the accumulator.
+      let byteCount = Swift.min(8, (shift + count + 7) >> 3)
       var result: UInt64 = 0
-      if upperBound & 7 != 0 {
-        let mask: UInt8 = (1 << UInt8(upperBound & 7)) &- 1
-        result = UInt64(bytes[topByteIndex] & mask)
-      }
-      for i in ((offset >> 3)..<(upperBound >> 3)).reversed() {
+      for i in (0..<byteCount).reversed() {
         result <<= 8
-        result |= UInt64(bytes[i])
+        result |= UInt64(bytes[startByte + i])
       }
-      if offset & 7 != 0 {
-        result >>= UInt64(offset & 7)
+      result >>= UInt64(shift)
+      if shift + count > 64 {
+        let topBits = shift + count - 64
+        let mask: UInt8 = (1 << UInt8(topBits)) &- 1
+        result |= UInt64(bytes[startByte + 8] & mask) << UInt64(64 - shift)
+      }
+      if count < 64 {
+        result &= (1 << UInt64(count)) &- 1
       }
       return result
     }
