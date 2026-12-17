@@ -150,4 +150,47 @@ final class BitstreamTests: XCTestCase {
                                      "skipping block: 9",
                                      "skipping block: 9"])
     }
+
+    func testReadVBR64BitValue() throws {
+        // Unabbreviated record with one VBR6 field: twelve continuation
+        // chunks of 63 and a final chunk of 15 encode UInt64.max.
+        func bitstream(finalChunk: UInt64) -> ByteString {
+            var bits: [Bool] = []
+            func append(_ value: UInt64, width: Int) {
+                for i in 0..<width { bits.append(value & (1 << i) != 0) }
+            }
+            append(3, width: 2) // unabbreviated record
+            append(1, width: 6) // record code
+            append(1, width: 6) // one field
+            for _ in 0..<12 { append(63, width: 6) }
+            append(finalChunk, width: 6)
+            var bytes: [UInt8] = [0x42, 0x43, 0xC0, 0xDE]
+            for chunkStart in stride(from: 0, to: bits.count, by: 8) {
+                var byte: UInt8 = 0
+                for (i, bit) in bits[chunkStart..<min(chunkStart + 8, bits.count)].enumerated() where bit {
+                    byte |= 1 << i
+                }
+                bytes.append(byte)
+            }
+            return ByteString(bytes)
+        }
+
+        struct Visitor: BitstreamVisitor {
+            var fields: [UInt64] = []
+            func validate(signature: Bitcode.Signature) throws {}
+            mutating func shouldEnterBlock(id: UInt64) throws -> Bool { true }
+            mutating func didExitBlock() throws {}
+            mutating func visit(record: BitcodeElement.Record) throws {
+                fields = Array(record.fields)
+            }
+        }
+
+        var visitor = Visitor()
+        try Bitcode.read(bytes: bitstream(finalChunk: 15), using: &visitor)
+        XCTAssertEqual(visitor.fields, [UInt64.max])
+
+        // A final chunk of 16 needs a 65th bit and must still throw.
+        var overflowVisitor = Visitor()
+        XCTAssertThrowsError(try Bitcode.read(bytes: bitstream(finalChunk: 16), using: &overflowVisitor))
+    }
 }

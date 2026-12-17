@@ -40,9 +40,16 @@ private extension Bits.Cursor {
     var next: UInt64
     repeat {
       next = try self.read(width)
-      result |= (next & mask) << offset
+      let payload = next & mask
+      // Only payload bits past bit 64 overflow; a final chunk whose
+      // nominal width crosses 64 is fine if its payload fits.
+      if offset >= 64 {
+        if payload != 0 { throw BitcodeError.vbrOverflow }
+      } else {
+        if offset > 0 && payload >> (64 - offset) != 0 { throw BitcodeError.vbrOverflow }
+        result |= payload << offset
+      }
       offset += UInt64(width &- 1)
-      if offset > 64 { throw BitcodeError.vbrOverflow }
     } while next & testBit != 0
 
     return result
