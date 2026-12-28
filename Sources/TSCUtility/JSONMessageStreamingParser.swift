@@ -109,37 +109,43 @@ private extension JSONMessageStreamingParser {
         let bytes = bytes.filter { $0 != carriageReturn }
 #endif
 
-        switch state {
-        case .parsingMessageSize:
-            if let newlineIndex = bytes.firstIndex(of: newline) {
-                buffer.append(contentsOf: bytes[..<newlineIndex])
-                try parseMessageSize()
+        // Consume the input iteratively so the stack usage does not grow with
+        // the number of messages received in a single batch.
+        var remaining = bytes[...]
+        while true {
+            switch state {
+            case .parsingMessageSize:
+                if let newlineIndex = remaining.firstIndex(of: newline) {
+                    buffer.append(contentsOf: remaining[..<newlineIndex])
+                    try parseMessageSize()
+                    remaining = remaining[remaining.index(after: newlineIndex)...]
+                } else {
+                    buffer.append(contentsOf: remaining)
+                    return
+                }
+            case .parsingMessage(size: let size):
+                let remainingBytes = size - buffer.count
+                if let messageEnd = remaining.index(
+                    remaining.startIndex, offsetBy: remainingBytes, limitedBy: remaining.endIndex
+                ) {
+                    buffer.append(contentsOf: remaining[..<messageEnd])
 
-                let nextIndex = bytes.index(after: newlineIndex)
-                try parseImpl(bytes: bytes[nextIndex...])
-            } else {
-                buffer.append(contentsOf: bytes)
-            }
-        case .parsingMessage(size: let size):
-            let remainingBytes = size - buffer.count
-            if remainingBytes <= bytes.count {
-                buffer.append(contentsOf: bytes.prefix(remainingBytes))
+                    let message = try parseMessage()
+                    delegate?.jsonMessageStreamingParser(self, didParse: message)
 
-                let message = try parseMessage()
-                delegate?.jsonMessageStreamingParser(self, didParse: message)
-
-                try parseImpl(bytes: bytes.dropFirst(remainingBytes))
-            } else {
-                buffer.append(contentsOf: bytes)
-            }
-        case .parsingNewlineAfterMessage:
-            if let firstByte = bytes.first {
+                    remaining = remaining[messageEnd...]
+                } else {
+                    buffer.append(contentsOf: remaining)
+                    return
+                }
+            case .parsingNewlineAfterMessage:
+                guard let firstByte = remaining.first else { return }
                 precondition(firstByte == newline)
                 state = .parsingMessageSize
-                try parseImpl(bytes: bytes.dropFirst())
+                remaining = remaining.dropFirst()
+            case .failed:
+                return
             }
-        case .failed:
-            return
         }
     }
 

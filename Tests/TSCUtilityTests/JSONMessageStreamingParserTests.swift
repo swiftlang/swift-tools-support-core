@@ -103,6 +103,41 @@ class JSONMessageStreamingParserTests: XCTestCase {
         )
     }
 
+    private func largeBatch() -> (bytes: [UInt8], messages: [MockParserDelegate.Message]) {
+        let messages = (0..<10_000).map {
+            MockParserDelegate.Message(id: $0, type: "note", message: "Test café")
+        }
+        let bytes = messages.flatMap { message -> [UInt8] in
+            let json = "{\"id\":\(message.id),\"type\":\"note\",\"message\":\"\(message.message)\"}"
+            return Array("\(json.utf8.count)\n\(json)\n".utf8)
+        }
+        return (bytes, messages)
+    }
+
+    func testLargeBatch() {
+        let (bytes, messages) = largeBatch()
+        let delegate = MockParserDelegate()
+        let parser = JSONMessageStreamingParser(delegate: delegate)
+
+        parser.parse(bytes: bytes)
+        delegate.assert(messages: messages, rawTexts: [], errorDescription: nil)
+    }
+
+    func testLargeBatchSplitAcrossReads() {
+        let (bytes, messages) = largeBatch()
+        let delegate = MockParserDelegate()
+        let parser = JSONMessageStreamingParser(delegate: delegate)
+        let rawTexts = ["Before batch", "After batch"]
+        let stream = Array("Before batch\n".utf8) + bytes + Array("After batch\n".utf8)
+
+        // Pass non-zero-based slices with boundaries within size lines, UTF-8
+        // payloads and the separators between frames.
+        for start in stride(from: 0, to: stream.count, by: 257) {
+            parser.parse(bytes: stream[start..<min(start + 257, stream.count)])
+        }
+        delegate.assert(messages: messages, rawTexts: rawTexts, errorDescription: nil)
+    }
+
     func testInvalidMessageSizeBytes() {
         let delegate = MockParserDelegate()
         let parser = JSONMessageStreamingParser(delegate: delegate)
