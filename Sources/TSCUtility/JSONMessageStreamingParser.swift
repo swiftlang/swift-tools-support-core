@@ -134,7 +134,9 @@ private extension JSONMessageStreamingParser {
             }
         case .parsingNewlineAfterMessage:
             if let firstByte = bytes.first {
-                precondition(firstByte == newline)
+                guard firstByte == newline else {
+                    throw ParsingError(reason: "missing newline after JSON message", underlyingError: nil)
+                }
                 state = .parsingMessageSize
                 try parseImpl(bytes: bytes.dropFirst())
             }
@@ -149,7 +151,8 @@ private extension JSONMessageStreamingParser {
             throw ParsingError(reason: "invalid UTF8 bytes", underlyingError: nil)
         }
 
-        guard let messageSize = Int(string) else {
+        // A line that isn't a valid size, which includes negative numbers, is raw text.
+        guard let messageSize = Int(string), messageSize >= 0 else {
             delegate?.jsonMessageStreamingParser(self, didParseRawText: string)
             buffer.removeAll()
             return
