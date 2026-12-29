@@ -146,6 +146,61 @@ class JSONMessageStreamingParserTests: XCTestCase {
         )
     }
 
+    func testNegativeMessageSize() {
+        let delegate = MockParserDelegate()
+        let parser = JSONMessageStreamingParser(delegate: delegate)
+
+        parser.parse(bytes: """
+            -1
+
+            """.utf8)
+        delegate.assert(messages: [], rawTexts: ["-1"], errorDescription: nil)
+
+        parser.parse(bytes: """
+            76
+            {
+              "id": 789123,
+              "type": "note",
+              "message": "Note to self: buy milk."
+            }
+            """.utf8)
+        delegate.assert(
+            messages: [MockParserDelegate.Message(id: 789123, type: "note", message: "Note to self: buy milk.")],
+            rawTexts: [],
+            errorDescription: nil
+        )
+    }
+
+    func testMissingNewlineAfterMessage() {
+        let delegate = MockParserDelegate()
+        let parser = JSONMessageStreamingParser(delegate: delegate)
+
+        parser.parse(bytes: """
+            76
+            {
+              "id": 789123,
+              "type": "note",
+              "message": "Note to self: buy milk."
+            }X
+            """.utf8)
+        delegate.assert(
+            messages: [MockParserDelegate.Message(id: 789123, type: "note", message: "Note to self: buy milk.")],
+            rawTexts: [],
+            errorDescription: "missing newline after JSON message"
+        )
+
+        parser.parse(bytes: """
+
+            76
+            {
+              "id": 789123,
+              "type": "note",
+              "message": "Note to self: buy milk."
+            }
+            """.utf8)
+        delegate.assert(messages: [], rawTexts: [], errorDescription: nil)
+    }
+
     func testInvalidMessageBytes() {
         let delegate = MockParserDelegate()
         let parser = JSONMessageStreamingParser(delegate: delegate)
