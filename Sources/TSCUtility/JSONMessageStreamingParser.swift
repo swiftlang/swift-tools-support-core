@@ -134,7 +134,9 @@ private extension JSONMessageStreamingParser {
             }
         case .parsingNewlineAfterMessage:
             if let firstByte = bytes.first {
-                precondition(firstByte == newline)
+                guard firstByte == newline else {
+                    throw ParsingError(reason: "expected newline after JSON message", underlyingError: nil)
+                }
                 state = .parsingMessageSize
                 try parseImpl(bytes: bytes.dropFirst())
             }
@@ -153,6 +155,10 @@ private extension JSONMessageStreamingParser {
             delegate?.jsonMessageStreamingParser(self, didParseRawText: string)
             buffer.removeAll()
             return
+        }
+
+        guard messageSize >= 0 else {
+            throw ParsingError(reason: "negative JSON message size", underlyingError: nil)
         }
 
         buffer.removeAll()
